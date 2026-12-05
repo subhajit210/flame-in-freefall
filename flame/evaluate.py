@@ -1,4 +1,4 @@
-"""Measure retrieval quality and column-mapping accuracy on the labelled benchmark (tests/benchmark.json).
+"""Measure retrieval quality on the labelled benchmark (tests/benchmark.json).
 
 Run:  python -m flame.evaluate
 
@@ -10,7 +10,6 @@ import time
 from pathlib import Path
 
 from flame.data import load_investigations
-from flame.importer import match_columns
 from flame.search import SearchIndex
 
 BENCHMARK = Path(__file__).resolve().parent.parent / "tests" / "benchmark.json"
@@ -30,13 +29,11 @@ def retrieval_metrics(index: SearchIndex, questions: list[dict], method: str) ->
 
 
 def run() -> dict:
-    spec = json.loads(BENCHMARK.read_text(encoding="utf-8"))
+    """Score every method on the same questions. Uses the seed dataset so results are reproducible."""
+    questions = json.loads(BENCHMARK.read_text(encoding="utf-8"))["retrieval"]
     index = SearchIndex(load_investigations())
-    results = {m: retrieval_metrics(index, spec["retrieval"], m) for m in METHODS}
-    # A header is correct if it maps to the expected standard column (or to nothing when expected is null).
-    wrong = [(h, exp) for h, exp in spec["headers"] if next(iter(match_columns([h])), None) != exp]
-    results["header_accuracy"] = 1 - len(wrong) / len(spec["headers"])
-    results["header_wrong"], results["n_questions"], results["n_headers"] = wrong, len(spec["retrieval"]), len(spec["headers"])
+    results = {m: retrieval_metrics(index, questions, m) for m in METHODS}
+    results["n_questions"] = len(questions)
     return results
 
 
@@ -47,6 +44,3 @@ if __name__ == "__main__":
     for key, label in METHODS.items():
         m = res[key]
         print(f"{label:<26}{m['hit@1']:>7.0%}{m['hit@3']:>7.0%}{m['mrr']:>8.3f}{m['ms']:>10.2f}")
-    print(f"\nColumn mapping: {res['header_accuracy']:.0%} of {res['n_headers']} header variants correct")
-    for header, expected in res["header_wrong"]:
-        print(f"  wrong: {header!r} (expected {expected})")

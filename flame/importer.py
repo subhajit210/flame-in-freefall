@@ -1,22 +1,17 @@
-"""Import whatever resource files are dropped into data/resources/.
+"""Import NASA PSI experimental tables (CSV) dropped into data/resources/.
 
-* Tables    (.csv .tsv .xlsx .xls .json) -> per-test rows with O2 / pressure / flow, grouped by investigation.
-* Documents (.pdf .docx .txt .md .html)  -> plain-text passages that search and the AI assistant can use.
+Each CSV becomes per-test rows with oxygen, pressure and flow, grouped by investigation, and those rows replace
+the matching record's approximate condition ranges with measured ones.
 
 Column names are matched loosely ("O2 (%)", "Oxygen mole fraction", "Pressure [kPa]") and units are converted
-to %, psi and cm/s. Files that cannot be read are reported as skipped instead of crashing the app.
+to %, psi and cm/s. Files that cannot be used are reported as skipped instead of crashing the app.
 """
-import json
 import re
-import zipfile
 from pathlib import Path
 
 import pandas as pd
 
-TABLE_EXT = {".csv", ".tsv", ".xlsx", ".xls", ".json"}
-DOC_EXT = {".pdf", ".docx", ".txt", ".md", ".html", ".htm"}
 RANGES = ("o2_pct", "pressure_psi", "flow_cm_s")
-CHUNK_CHARS = 1500
 
 # Standard column -> words that identify it in a messy header, strongest keyword first.
 # "o" is a deliberate last resort for element-composition headers such as "O ... mole fraction" (PSI FLEX).
@@ -96,79 +91,42 @@ def normalize_table(df: pd.DataFrame, source: str) -> pd.DataFrame:
     return out.dropna(subset=list(RANGES), how="all")
 
 
-def _read_table(path: Path) -> pd.DataFrame:
-    ext = path.suffix.lower()
-    if ext in (".csv", ".tsv"):
-        sep = None if ext == ".csv" else "\t"  # None sniffs , ; tab
-        # NASA exports vary: utf-8-sig strips a BOM; cp1252/latin-1 handle Windows en-dashes etc.
-        for enc in ("utf-8-sig", "cp1252", "latin-1"):
-            try:
-                return pd.read_csv(path, sep=sep, engine="python", encoding=enc)
-            except UnicodeDecodeError:
-                continue
-        return pd.read_csv(path, sep=sep, engine="python", encoding="latin-1")  # never raises
-    if ext in (".xlsx", ".xls"):
-        return pd.concat(pd.read_excel(path, sheet_name=None).values(), ignore_index=True)  # all sheets
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if isinstance(data, dict):  # {"tests": [...]} or similar - take the first list
-        data = next((v for v in data.values() if isinstance(v, list)), [data])
-    return pd.json_normalize(data)
+def read_csv(path: Path) -> pd.DataFrame:
+    """Read a CSV whatever its delimiter or encoding.
 
-
-def _read_text(path: Path) -> str:
-    ext = path.suffix.lower()
-    if ext == ".pdf":
-        from pypdf import PdfReader
-        return "\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
-    if ext == ".docx":  # a .docx is a zip; the text lives in word/document.xml
-        with zipfile.ZipFile(path) as z:
-            xml = z.read("word/document.xml").decode("utf-8", errors="ignore")
-        return re.sub(r"<[^>]+>", " ", xml.replace("</w:p>", "\n"))
-    text = path.read_text(encoding="utf-8", errors="ignore")
-    if ext in (".html", ".htm"):
-        text = re.sub(r"<(script|style).*?</\1>|<[^>]+>", " ", text, flags=re.S | re.I)
-    return text
-
-
-def chunk(text: str, title: str) -> list[dict]:
-    """Split text into ~CHUNK_CHARS passages on line boundaries, so search can point to the right part."""
-    chunks, current = [], ""
-    for line in (l.strip() for l in re.sub(r"[ \t]+", " ", text).splitlines()):
-        if current and len(current) + len(line) > CHUNK_CHARS:
-            chunks.append(current)
-            current = ""
-        if line:
-            current += line + "\n"
-    chunks += [current] if current else []
-    return [{"title": title, "part": i + 1, "text": c.strip()} for i, c in enumerate(chunks)]
+    sep=None lets pandas sniff , ; or tab. NASA exports vary in encoding: utf-8-sig strips a BOM, and cp1252
+    handles Windows characters such as the en-dash in PSI-69 (FLEX). latin-1 accepts any byte, so it never fails.
+    """
+    for enc in ("utf-8-sig", "cp1252"):
+        try:
+            return pd.read_csv(path, sep=None, engine="python", encoding=enc)
+        except UnicodeDecodeError:
+            continue
+    return pd.read_csv(path, sep=None, engine="python", encoding="latin-1")
 
 
 def load_resources(folder: Path) -> dict:
-    """Read every file in `folder`. Returns {"tests": DataFrame, "documents": [passages], "skipped": [(file, reason)]}."""
-    tests, docs, skipped = [], [], []
+    """Read every CSV in `folder`. Returns {"tests": DataFrame of per-test rows, "skipped": [(file, reason)]}.
+
+    A CSV without any oxygen, pressure or flow column (for example a test log) is skipped with a reason.
+    """
+    tests, skipped = [], []
     for path in sorted(p for p in Path(folder).rglob("*") if p.is_file() and not p.name.startswith(".")):
-        ext = path.suffix.lower()
+        if path.suffix.lower() != ".csv":
+            skipped.append((path.name, f"not a CSV file ({path.suffix or 'no extension'})"))
+            continue
         try:
-            if ext in TABLE_EXT:
-                raw = _read_table(path)
-                table = normalize_table(raw, path.name)
-                if table.empty:  # no O2/pressure/flow columns: still useful as searchable text
-                    docs += chunk(raw.to_csv(index=False), path.name)
-                else:
-                    tests.append(table)
-            elif ext in DOC_EXT:
-                text = _read_text(path)
-                if text.strip():
-                    docs += chunk(text, path.name)
-                else:
-                    skipped.append((path.name, "no extractable text (scanned PDF?)"))
-            else:
-                skipped.append((path.name, f"unsupported format {ext or '(none)'}"))
+            table = normalize_table(read_csv(path), path.name)
         except Exception as e:  # never let one bad file break the dashboard
             skipped.append((path.name, f"{type(e).__name__}: {e}"))
+            continue
+        if table.empty:
+            skipped.append((path.name, "no oxygen, pressure or flow values"))
+        else:
+            tests.append(table)
     columns = ["investigation", "fuel", *RANGES, "objective", "source"]
     return {"tests": pd.concat(tests, ignore_index=True) if tests else pd.DataFrame(columns=columns),
-            "documents": docs, "skipped": skipped}
+            "skipped": skipped}
 
 
 ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8"}
@@ -226,12 +184,11 @@ if __name__ == "__main__":
     from flame.data import RESOURCES_DIR, load_investigations
 
     res = load_resources(RESOURCES_DIR)
-    tests, docs, skipped = res["tests"], res["documents"], res["skipped"]
+    tests, skipped = res["tests"], res["skipped"]
     print(f"Scanning {RESOURCES_DIR}\n")
     print(f"Test rows:      {len(tests)}")
     print(f"Investigations: {tests['investigation'].nunique() if not tests.empty else 0}"
           f" {sorted(tests['investigation'].unique()) if not tests.empty else ''}")
-    print(f"Documents:      {len(docs)} passages from {len({d['title'] for d in docs})} file(s)")
     print(f"Skipped:        {len(skipped)}")
     for name, reason in skipped:
         print(f"  - {name}: {reason}")

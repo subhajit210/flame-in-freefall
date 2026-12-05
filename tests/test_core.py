@@ -1,4 +1,7 @@
 """Run with:  python -m pytest"""
+import json
+from pathlib import Path
+
 import numpy as np
 
 from flame.assistant import check_citations, offline_answer
@@ -19,10 +22,10 @@ New Rover Test;Nomex;0.30;70.3;100
 
 
 def make_resources(folder):
-    """A messy semicolon CSV, a text note and an unsupported file - like real-world downloads."""
+    """A messy semicolon CSV, a CSV log with no numeric conditions and a non-CSV file - like real-world downloads."""
     (folder / "messy_tests.csv").write_text(MESSY_CSV)
-    (folder / "notes.txt").write_text("Water mist suppression was evaluated as a replacement for CO2 extinguishers.")
-    (folder / "weird.xyz").write_text("unsupported")
+    (folder / "test_log.csv").write_text("Date,Operator,Comment\n2011-03-01,Crew,Video downlinked\n")
+    (folder / "paper.pdf").write_text("not a table")
     return load_resources(folder)
 
 
@@ -82,10 +85,16 @@ def test_citation_guardrail_flags_unretrieved_ids():
 def test_hybrid_beats_baseline_on_benchmark():
     res = run_benchmark()
     assert res["hybrid"]["mrr"] >= res["tfidf"]["mrr"] and res["hybrid"]["hit@3"] >= 0.9
-    assert res["header_accuracy"] >= 0.9
 
 
 # ---------- importer ----------
+def test_header_variants_map_to_expected_columns():
+    """40 hand-written header variants (tests/benchmark.json), including ones that must map to nothing."""
+    spec = json.loads((Path(__file__).parent / "benchmark.json").read_text(encoding="utf-8"))
+    wrong = [(h, exp) for h, exp in spec["headers"] if next(iter(match_columns([h])), None) != exp]
+    assert not wrong
+
+
 def test_messy_headers_are_matched():
     cols = match_columns(["Experiment", "Sample material", "Oxygen mole fraction", "Pressure [kPa]", "Flow velocity (mm/s)"])
     assert set(cols) == {"investigation", "fuel", "o2_pct", "pressure_psi", "flow_cm_s"}
@@ -98,8 +107,7 @@ def test_resources_load_with_unit_conversion_and_skip_unknown(tmp_path):
     assert t.o2_pct.max() == 30                        # fraction -> %
     assert abs(t.pressure_psi.iloc[0] - 14.69) < 0.05  # kPa -> psi
     assert t.flow_cm_s.max() == 12                     # mm/s -> cm/s
-    assert any("water mist" in d["text"].lower() for d in res["documents"])
-    assert [name for name, _ in res["skipped"]] == ["weird.xyz"]
+    assert dict(res["skipped"]).keys() == {"paper.pdf", "test_log.csv"}  # reported, not fatal
 
 
 def test_merge_updates_known_and_adds_new_investigations(tmp_path):
@@ -107,11 +115,6 @@ def test_merge_updates_known_and_adds_new_investigations(tmp_path):
     assert merged["BASS-II"]["conditions"]["o2_pct"] == [17.0, 19.0]
     assert merged["BASS-II"]["verified"] and merged["BASS-II"]["n_tests"] == 2
     assert "New Rover Test" in merged and len(merged) == len(RECORDS) + 1
-
-
-def test_search_finds_document_passages(tmp_path):
-    hits = SearchIndex(RECORDS, make_resources(tmp_path)["documents"]).search_docs("water mist extinguisher")
-    assert hits and hits[0][0]["title"] == "notes.txt"
 
 
 # ---------- importer: real NASA PSI schema ----------

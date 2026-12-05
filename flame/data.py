@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-RESOURCES_DIR = DATA_DIR / "resources"  # drop official challenge files here
+RESOURCES_DIR = DATA_DIR / "resources"  # NASA PSI experimental tables (CSV)
 REQUIRED_FIELDS = ["id", "name", "family", "hardware", "year", "fuel_phase", "fuels",
                    "objective", "conditions", "measurements", "key_findings", "safety_pillars"]
 RANGES = ("o2_pct", "pressure_psi", "flow_cm_s")
@@ -41,7 +41,7 @@ def load_habitats() -> list[dict]:
 
 
 def load_dataset() -> tuple[list[dict], dict]:
-    """Seed investigations + anything in data/resources/ (test tables update condition ranges)."""
+    """Seed investigations, with condition ranges replaced by measured values from data/resources/ CSVs."""
     from flame.importer import load_resources, merge_tests
 
     resources = load_resources(RESOURCES_DIR)
@@ -63,7 +63,6 @@ def to_dataframe(records: list[dict]) -> pd.DataFrame:
             "flow_min_cm_s": c["flow_cm_s"][0], "flow_max_cm_s": c["flow_cm_s"][1],
             "diluents": ", ".join(c["diluents"]),
             **r["safety_pillars"],
-            "partial_gravity": r.get("partial_gravity", 0),
             "measurements": ", ".join(r["measurements"]),
             "verified": r.get("verified", False),
             "n_tests": r.get("n_tests", 0),

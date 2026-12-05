@@ -23,21 +23,19 @@ This project addresses three questions for a chosen crew environment:
 
 ## Functionality
 
-The application is a Streamlit dashboard with five views:
+The application is a Streamlit dashboard with three views:
 
 | View | Description |
 |---|---|
-| Rank | Scores all investigations for a selected habitat and safety priority (prevention, detection, suppression). Weights are user-adjustable. |
+| Rank | Scores all investigations for a selected habitat and safety priority (prevention, detection, suppression). Weights are user-adjustable. Below it, the full dataset as a filterable table with CSV export. |
 | Atmosphere gaps | Plots each investigation's tested oxygen and pressure range against crew atmospheres, and reports coverage per fuel type. |
-| Compare | Side-by-side comparison of two to four investigations: conditions, measurements, shared variables. |
 | Ask | Natural-language questions answered from retrieved investigation records, with citations. |
-| Data | Filterable table with CSV export, imported resource files, and per-investigation detail. |
 
 ## Method
 
 ### Retrieval
 
-Investigation records and imported documents are indexed with two complementary methods:
+Investigation records are indexed with two complementary methods:
 
 - **Okapi BM25** (k1 = 1.5, b = 0.75), implemented directly, for exact term matching.
 - **Latent Semantic Analysis**: TF-IDF vectors reduced to 16 dimensions with truncated SVD, compared by cosine similarity, which
@@ -57,7 +55,7 @@ API key is configured, or the request fails, the system returns an extractive su
 Ranking is deterministic and independent of the language model. For a habitat *h* and investigation *i*:
 
 ```
-score = 0.4 · pillar + 0.3 · atmosphere + 0.2 · fuel + 0.1 · gravity
+score = 0.45 · pillar + 0.35 · atmosphere + 0.2 · fuel
 
 atmosphere = exp( -sqrt( (ΔO2 / 10)² + (ΔP / 4)² ) )
 ```
@@ -66,19 +64,16 @@ atmosphere = exp( -sqrt( (ΔO2 / 10)² + (ΔP / 4)² ) )
   zero inside it.
 - *pillar* reflects the user's prevention, detection and suppression priorities.
 - *fuel* reflects how representative the fuel is of cabin fire loads.
-- *gravity* rewards investigations that inform partial-gravity conditions.
 
-All terms lie in [0, 1].
+All terms lie in [0, 1], and the weights are normalised by their sum, so the score does too.
 
 ### Data ingestion
 
-Files placed in `data/resources/` are loaded automatically:
-
-- **Tables** (CSV, TSV, Excel, JSON): column names are matched by keyword, and pressure (kPa, MPa, bar, atm) and flow (mm/s, m/s)
-  are converted to psi and cm/s. Per-test rows replace each investigation's condition ranges with the measured minimum and maximum.
-- **Documents** (PDF, DOCX, TXT, Markdown, HTML): split into passages and added to the retrieval index.
-
-Unreadable files are reported rather than causing failure.
+NASA PSI experimental tables (CSV) placed in `data/resources/` are loaded automatically. Column names are matched by keyword,
+pressure (kPa, MPa, bar, atm, mmHg) and flow (mm/s, m/s) are converted to psi and cm/s, mole fractions become percentages, and
+text cells such as `21.5 - 21.7` are parsed. The delimiter is detected and non-UTF-8 files are read. Per-test rows replace each
+investigation's condition ranges with the measured minimum and maximum, matched by identifier, name or file name. Files that
+cannot be used are reported rather than causing failure.
 
 ## Evaluation
 
@@ -99,8 +94,8 @@ with `python -m flame.evaluate`.
 
 ## Observation
 
-In the current dataset, all solid-material investigations (BASS, BASS-II, Saffire-I to III) were conducted at or below 21% oxygen
-and near sea-level pressure. None therefore covers the projected lunar habitat atmosphere, although solid materials such as fabrics,
+In the current dataset, all solid-material investigations (BASS, BASS-II, Saffire-I to III) were conducted at about 21% oxygen or
+below, near sea-level pressure (Saffire-I's measured PSI values are 21.5–21.6%). None therefore covers the projected lunar habitat atmosphere, although solid materials such as fabrics,
 foams and wiring make up most of a cabin's fire load. Tests above 30% oxygen in the dataset used gaseous or liquid fuels only. This
 observation is limited to the curated dataset and should be re-examined as PSI data, including later Saffire flights, is added.
 
@@ -136,17 +131,17 @@ description of the code is in [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
 app.py                     Streamlit application
 flame/
     data.py                dataset loading and validation
-    importer.py            ingestion of tables and documents
+    importer.py            NASA PSI CSV ingestion: column matching, units, merge
     search.py              BM25, LSA and rank fusion
     assistant.py           retrieval-augmented answering and citation check
     ranking.py             relevance scoring and coverage analysis
-    evaluate.py            retrieval benchmark
+    evaluate.py            retrieval benchmark (Hit@k, MRR)
 data/
     investigations.json    20 ISS combustion investigations
     habitats.json          6 reference crew atmospheres
-    resources/             input folder for NASA data files
+    resources/             NASA PSI experimental tables (CSV)
 tests/
-    test_core.py           unit tests
+    test_core.py           18 unit tests
     benchmark.json         labelled evaluation questions
 docs/                      user guide and code walkthrough
 ```
@@ -157,9 +152,9 @@ docs/                      user guide and code walkthrough
   approximate and are marked `"verified": false` until checked against PSI. Records updated from imported test data are marked as
   verified.
 - Real NASA PSI Experimental Tables are ingested from `data/resources/` at load time. Currently included (CC0-1.0): **PSI-98**
-  (Saffire-I) and **PSI-69** (FLEX), which replace those records' approximate conditions with measured values; **PSI-26** (BASS)
-  and **PSI-23** (ACME s-Flame) are logs without numeric conditions and are indexed as searchable text. Each PSI investigation
-  has a citable DOI on its repository page.
+  (Saffire-I) and **PSI-69** (FLEX), 276 test rows in total, which replace those records' approximate conditions with measured
+  values. **PSI-26** (BASS) and **PSI-23** (ACME s-Flame) are test logs without numeric conditions; they are kept for reference
+  and reported as skipped. Each PSI investigation has a citable DOI on its repository page.
 - Relevance scores per safety pillar (0–3) are editorial assessments based on each investigation's stated objectives.
 - PSI does not yet contain partial-gravity combustion data. The E-FIELD investigation, which uses electric fields to mimic buoyancy,
   is the closest available proxy.

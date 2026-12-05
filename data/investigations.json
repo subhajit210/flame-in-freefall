@@ -1,5 +1,5 @@
 {
-  "_note": "Seed dataset curated from public NASA descriptions of ISS combustion investigations. Condition ranges and years are APPROXIMATE (verified=false) and must be checked against NASA PSI (https://psi.ssl.nasa.gov) once the official challenge resources are released. Scores 0-3 in safety_pillars / partial_gravity are editorial judgements used by the ranking model.",
+  "_note": "Seed dataset curated from public NASA descriptions of ISS combustion investigations. Condition ranges and years are APPROXIMATE (verified=false) and must be checked against NASA PSI (https://psi.ssl.nasa.gov) once the official challenge resources are released. Scores 0-3 in safety_pillars are editorial judgements used by the ranking model.",
   "investigations": [
     {
       "id": "BASS",
@@ -21,7 +21,6 @@
         "Nitrogen dilution and flow reduction extinguished flames, giving data for suppression strategy."
       ],
       "safety_pillars": {"prevention": 3, "detection": 1, "suppression": 2},
-      "partial_gravity": 1,
       "earth_applications": ["material flammability standards", "fire spread models for vehicles and buildings"],
       "verified": false
     },
@@ -45,7 +44,6 @@
         "Data underpins efforts to add microgravity correction to material selection tests."
       ],
       "safety_pillars": {"prevention": 3, "detection": 1, "suppression": 2},
-      "partial_gravity": 1,
       "earth_applications": ["material flammability standards", "low-flow fire behavior (e.g. ventilated enclosures)"],
       "verified": false
     },
@@ -69,7 +67,6 @@
         "Provided scale-up data to validate fire spread models built from small glovebox tests."
       ],
       "safety_pillars": {"prevention": 3, "detection": 2, "suppression": 1},
-      "partial_gravity": 1,
       "earth_applications": ["large-scale fire model validation"],
       "verified": false
     },
@@ -92,7 +89,6 @@
         "Results feed directly into material selection for crewed vehicles."
       ],
       "safety_pillars": {"prevention": 3, "detection": 1, "suppression": 1},
-      "partial_gravity": 1,
       "earth_applications": ["material selection for aircraft and transit interiors"],
       "verified": false
     },
@@ -115,7 +111,6 @@
         "Showed the effect of flow configuration on fire growth in a vehicle-sized volume."
       ],
       "safety_pillars": {"prevention": 3, "detection": 2, "suppression": 1},
-      "partial_gravity": 1,
       "earth_applications": ["large-scale fire model validation"],
       "verified": false
     },
@@ -138,7 +133,6 @@
         "Some smokes would be poorly detected by the original ISS detectors; results inform next-generation detectors."
       ],
       "safety_pillars": {"prevention": 1, "detection": 3, "suppression": 0},
-      "partial_gravity": 1,
       "earth_applications": ["improved smoke detector design", "early fire warning in aircraft"],
       "verified": false
     },
@@ -161,7 +155,6 @@
         "Supports detector specifications for future exploration vehicles."
       ],
       "safety_pillars": {"prevention": 1, "detection": 3, "suppression": 0},
-      "partial_gravity": 1,
       "earth_applications": ["smoke detector design"],
       "verified": false
     },
@@ -181,7 +174,6 @@
       "measurements": ["ultrafine particle counts (P-Trak)"],
       "key_findings": ["The particle counter worked in microgravity, enabling its use in smoke studies such as SAME."],
       "safety_pillars": {"prevention": 0, "detection": 2, "suppression": 0},
-      "partial_gravity": 0,
       "earth_applications": ["air quality monitoring"],
       "verified": false
     },
@@ -201,7 +193,6 @@
       "measurements": ["ultrafine particle counts"],
       "key_findings": ["Characterized background aerosol levels that smoke detectors must distinguish from fire smoke."],
       "safety_pillars": {"prevention": 0, "detection": 2, "suppression": 0},
-      "partial_gravity": 0,
       "earth_applications": ["indoor air quality monitoring"],
       "verified": false
     },
@@ -225,7 +216,6 @@
         "Radiative heat loss is a key extinction mechanism for large flames in microgravity."
       ],
       "safety_pillars": {"prevention": 1, "detection": 0, "suppression": 3},
-      "partial_gravity": 1,
       "earth_applications": ["gaseous fire suppression design", "engine and combustion chemistry models"],
       "verified": false
     },
@@ -248,7 +238,6 @@
         "Provides data for spray-fire and fuel-leak fire models."
       ],
       "safety_pillars": {"prevention": 1, "detection": 0, "suppression": 2},
-      "partial_gravity": 1,
       "earth_applications": ["spray combustion models (engines, fuel leaks)"],
       "verified": false
     },
@@ -271,7 +260,6 @@
         "A fire that looks extinguished may still be reacting - relevant for re-ignition and toxic products."
       ],
       "safety_pillars": {"prevention": 1, "detection": 1, "suppression": 2},
-      "partial_gravity": 1,
       "earth_applications": ["engine knock and low-temperature combustion models"],
       "verified": false
     },
@@ -294,7 +282,6 @@
         "Smoke points differ from ground values, important for smoke production and radiation in fires."
       ],
       "safety_pillars": {"prevention": 1, "detection": 2, "suppression": 0},
-      "partial_gravity": 1,
       "earth_applications": ["soot emission models", "fire radiation models"],
       "verified": false
     },
@@ -314,7 +301,6 @@
       "measurements": ["video", "liftoff height", "blow-out condition"],
       "key_findings": ["Lift-off heights and stability limits differ in microgravity, testing flame stabilization theory without buoyancy."],
       "safety_pillars": {"prevention": 1, "detection": 0, "suppression": 1},
-      "partial_gravity": 1,
       "earth_applications": ["burner design", "gas-leak jet fire behavior"],
       "verified": false
     },
@@ -334,7 +320,6 @@
       "measurements": ["soot volume fraction", "temperature (color ratio pyrometry)", "flame shape", "CH* imaging"],
       "key_findings": ["Benchmark flames for validating CFD soot and flame models used in fire prediction."],
       "safety_pillars": {"prevention": 1, "detection": 1, "suppression": 0},
-      "partial_gravity": 1,
       "earth_applications": ["validated combustion models", "cleaner burners"],
       "verified": false
     },
@@ -354,7 +339,6 @@
       "measurements": ["flame radius", "temperature", "radiometry", "extinction time"],
       "key_findings": ["Radiative extinction of large spherical flames tests the limits of flame existence without buoyancy."],
       "safety_pillars": {"prevention": 1, "detection": 0, "suppression": 2},
-      "partial_gravity": 0,
       "earth_applications": ["combustion kinetics models"],
       "verified": false
     },
@@ -374,7 +358,6 @@
       "measurements": ["soot luminosity", "temperature", "flame radius"],
       "key_findings": ["Oxygen-enriched and inverse flames can be made soot-free, showing how O2 level changes flame chemistry and smoke."],
       "safety_pillars": {"prevention": 2, "detection": 1, "suppression": 0},
-      "partial_gravity": 0,
       "earth_applications": ["low-soot combustion"],
       "verified": false
     },
@@ -397,7 +380,6 @@
         "Tested elevated O2 and reduced pressure relevant to exploration atmospheres."
       ],
       "safety_pillars": {"prevention": 3, "detection": 0, "suppression": 1},
-      "partial_gravity": 1,
       "earth_applications": ["material flammability screening"],
       "verified": false
     },
@@ -420,7 +402,6 @@
         "The only PSI combustion data set that mimics partial-gravity effects."
       ],
       "safety_pillars": {"prevention": 1, "detection": 0, "suppression": 1},
-      "partial_gravity": 3,
       "earth_applications": ["electric flame control", "soot reduction"],
       "verified": false
     },
@@ -443,7 +424,6 @@
         "Gaseous cool flames exist and transition to/from hot flames depending on O2 and flow."
       ],
       "safety_pillars": {"prevention": 2, "detection": 1, "suppression": 1},
-      "partial_gravity": 0,
       "earth_applications": ["low-temperature combustion chemistry"],
       "verified": false
     }

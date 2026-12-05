@@ -30,8 +30,8 @@ python -m pytest
 python -m flame.evaluate
 ```
 
-Expected results: `18 passed`. The benchmark reports an MRR of approximately 0.98 for the fused BM25 + LSA method and maps
-40 of 40 header variants correctly.
+Expected results: `18 passed`. The benchmark prints Hit@1, Hit@3 and MRR for four search methods; the fused BM25 + LSA method
+reaches an MRR of 0.980 against 0.893 for the TF-IDF baseline.
 
 ### 1.3 Running the application
 
@@ -43,14 +43,13 @@ The application opens at http://localhost:8501. The checks below confirm that ea
 
 | Step | Action | Expected result |
 |---|---|---|
-| 1 | Inspect the sidebar | Habitat set to "Moon Base / pressurized rover"; three priority sliders; assistant status "offline mode" |
-| 2 | Open the Rank view | Investigations sorted by score; the top three are ACME-BRE, FLEX and BASS |
-| 3 | Set Detection to 3, Prevention and Suppression to 0 | SAME and SAME-R move to the top |
-| 4 | Select the "ISS / Orion cabin" habitat | The atmosphere column is 1.0 for all investigations |
-| 5 | Open Atmosphere gaps with the Moon Base habitat | Test envelopes, crew atmospheres, and a warning that no solid-material test covers the habitat |
-| 6 | Open Compare | Comparison table and radar chart for BASS-II, Saffire-I and FLEX |
+| 1 | Inspect the header and sidebar | 20 investigations, 2 verified from PSI data; habitat "Moon Base / pressurized rover"; three priority sliders; assistant status "offline mode" (or "Gemini (online)" with a key) |
+| 2 | Open the Rank view | Investigations sorted by score; the top three are ACME-BRE, FLEX and FLEX-2 |
+| 3 | Set Detection to 3, Prevention and Suppression to 0 | SAME-R and SAME move to the top |
+| 4 | Select the "ISS / Orion cabin" habitat | The atmosphere column is 1.0 for every investigation except Saffire-I (0.95: its measured oxygen, 21.5–21.6%, is just above the cabin's 21%) |
+| 5 | Scroll down the Rank view | The full investigation table with a fuel-type filter, a CSV download, and two skipped files (the BASS and ACME logs, which have no numeric conditions) |
+| 6 | Open Atmosphere gaps with the Moon Base habitat | Test envelopes, crew atmospheres, and a warning that no solid-material test covers the habitat |
 | 7 | In Ask, enter "How was smoke detection studied in microgravity?" | An answer that includes SAME and SAME-R, with the retrieved sources listed below it |
-| 8 | Open Data | Investigation table, CSV download, an empty "Imported resources" panel, and a details panel |
 
 ### 1.4 Testing the importer
 
@@ -66,8 +65,8 @@ The application opens at http://localhost:8501. The checks below confirm that ea
 
 2. Click "Reload data/resources" in the sidebar.
 3. Verify the result:
-   - **Data view → Imported resources:** three rows with oxygen 17–30%, pressure 14.7 and 10.2 psi, and flow 5–12 cm/s.
-   - **Rank view:** a new "New Rover Test" entry, and BASS-II with an oxygen range of 17–19%.
+   - **Terminal:** `python -m flame.importer` shows three rows with oxygen 17–30%, pressure 14.7 and 10.2 psi, and flow 5–12 cm/s.
+   - **Rank view:** a new "New Rover Test" entry, and BASS-II with an oxygen range of 17–19% marked verified.
 4. Delete `sample.csv`. It is test data only.
 
 ## 2. Configuring the Gemini API key
@@ -132,9 +131,10 @@ GEMINI_MODEL = "model-name"
 
 ### 3.1 Collecting files
 
-- Download tables (CSV, Excel, JSON) and documents (PDF, DOCX) from the challenge Resources page and NASA PSI.
-- Save web pages as HTML, or copy their text into a `.txt` file.
-- For files larger than about 50 MB, keep only the required rows or columns. GitHub and Streamlit Community Cloud impose size limits.
+- Download the "Experimental table" CSV of each investigation from NASA PSI (https://psi.ssl.nasa.gov). Keep the original
+  file name, for example `PSI-98_Experimental table_SAFFIRE-1.csv`: the investigation is recognised from it when the table has
+  no investigation column.
+- If a table is only available as Excel, save it as CSV first.
 
 ### 3.2 Loading
 
@@ -142,10 +142,9 @@ Place the files in `data/resources/` (subfolders are supported) and click "Reloa
 
 | Input | Handling |
 |---|---|
-| Tables with test conditions (`.csv`, `.tsv`, `.xlsx`, `.xls`, `.json`) | Each row is treated as a test. Investigation condition ranges are recomputed from the rows, and the record is marked verified. Unrecognised investigations are added as new records. |
-| Tables without condition columns | Indexed as text for the Ask view |
-| Documents (`.pdf`, `.docx`, `.txt`, `.md`, `.html`) | Split into passages of about 1,500 characters and indexed for the Ask view |
-| Other formats | Listed as skipped |
+| CSV with test conditions | Each row is treated as a test. Investigation condition ranges are recomputed from the rows, and the record is marked verified. Unrecognised investigations are added as new records. |
+| CSV without oxygen, pressure or flow columns (e.g. a test log) | Listed as skipped |
+| Any other format | Listed as skipped |
 
 Column recognition is defined by `ALIASES` and `UNITS` in `flame/importer.py`. Matching ignores case and punctuation.
 
@@ -153,8 +152,8 @@ Column recognition is defined by `ALIASES` and `UNITS` in `flame/importer.py`. M
 |---|---|---|
 | investigation | investigation, experiment, payload, project, study | File name is used if absent |
 | fuel | fuel, material, sample | — |
-| oxygen | o2, oxygen, xo2 | Percent or mole fraction |
-| pressure | pressure, press | psi (default), kPa, MPa, bar, atm |
+| oxygen | o2, oxygen, xo2, o | Percent or mole fraction |
+| pressure | pressure, press | psi (default), kPa, MPa, bar, atm, mmHg, torr |
 | flow | flow, velocity, speed | cm/s (default), mm/s, m/s |
 
 ### 3.3 Reviewing the import
@@ -165,16 +164,18 @@ For a quick check without starting the application, run:
 python -m flame.importer
 ```
 
-This scans `data/resources/` and reports the test rows parsed, the investigations detected (and which are new),
-the document passages indexed, and any files skipped, with a preview of the normalised test table.
+This scans `data/resources/` and reports the test rows parsed, the investigations detected (and which record each maps to),
+and any files skipped, with a preview of the normalised test table. With the included files it reports 276 test rows mapped to
+FLEX and Saffire-I, and skips the BASS and ACME logs.
 
-Open **Data → Imported resources** in the application for the same information interactively.
+In the application, the header shows how many records are verified from PSI data, and skipped files are listed under the
+Rank view's table.
 
 | Observation | Cause | Action |
 |---|---|---|
 | Rows appear in the test table | File recognised | Check that values are plausible (oxygen 0–100%, pressure in psi, flow in cm/s) |
 | A table is absent from the test table | Headers not recognised | Add the header keyword to `ALIASES`, then reload |
-| File listed as skipped | Unsupported format or image-only PDF | Convert it to CSV or text, or omit it |
+| File listed as skipped | Not a CSV, or no condition columns | Save it as CSV, or check its headers against the table above |
 | Duplicate investigations (e.g. "BASS 2" and "BASS-II") | Name differs from the existing identifier | Use the identifier from `data/investigations.json` in the source file |
 
 For investigations not covered by imported data, update `data/investigations.json` manually and set `"verified": true`. New
@@ -212,7 +213,7 @@ Streamlit Community Cloud redeploys automatically after each push, and GitHub Ac
    git push -u origin main
    ```
 
-3. In `README.md`, replace `<your-username>/flame-in-freefall` in the badge URL with your username and repository name, then commit and push.
+3. If the repository name differs, update the badge URL at the top of `README.md`, then commit and push.
 4. Confirm that the workflow in the Actions tab passes.
 
 ### 4.2 Streamlit Community Cloud

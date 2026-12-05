@@ -70,13 +70,13 @@ def rrf(rankings: list[np.ndarray], k: int = RRF_K) -> np.ndarray:
     return fused
 
 
-class HybridIndex:
-    """One searchable collection. method = 'hybrid' (default), 'bm25', 'lsa' or 'tfidf' (baseline)."""
+class SearchIndex:
+    """Hybrid search over investigation records. method = 'hybrid' (default), 'bm25', 'lsa' or 'tfidf' (baseline)."""
 
-    def __init__(self, items: list, texts: list[str]):
-        self.items, self.rankers = items, {}
-        if texts:
-            self.rankers = {"bm25": BM25(texts), "tfidf": VectorRanker(texts)}
+    def __init__(self, records: list[dict]):
+        texts = [record_text(r) for r in records]
+        self.items = records
+        self.rankers = {"bm25": BM25(texts), "tfidf": VectorRanker(texts)}
         if len(texts) >= 3:  # SVD needs a few documents to find latent topics
             self.rankers["lsa"] = VectorRanker(texts, dims=16)
 
@@ -86,23 +86,10 @@ class HybridIndex:
         parts = [self.rankers[m].scores(query) for m in ("bm25", "lsa") if m in self.rankers]
         return rrf(parts) if len(parts) > 1 else parts[0]
 
-    def search(self, query: str, k: int = 5, method: str = "hybrid") -> list[tuple]:
-        """Top-k (item, score) pairs with score > 0. Hybrid scores are RRF values (max ~0.033)."""
-        if not self.rankers or not query.strip():
+    def search(self, query: str, k: int = 5, method: str = "hybrid") -> list[tuple[dict, float]]:
+        """Top-k (record, score) pairs with score > 0. Hybrid scores are RRF values (max ~0.033)."""
+        if not query.strip():
             return []
         s = self.scores(query, method)
         return [(self.items[i], float(s[i])) for i in np.argsort(-s)[:k] if s[i] > 0]
 
-
-class SearchIndex:
-    """Investigation records + text passages from imported documents, each with its own hybrid index."""
-
-    def __init__(self, records: list[dict], documents: list[dict] = ()):
-        self.records = HybridIndex(records, [record_text(r) for r in records])
-        self.docs = HybridIndex(list(documents), [f"{d['title']} {d['text']}" for d in documents])
-
-    def search(self, query: str, k: int = 5, method: str = "hybrid") -> list[tuple[dict, float]]:
-        return self.records.search(query, k, method)
-
-    def search_docs(self, query: str, k: int = 3) -> list[tuple[dict, float]]:
-        return self.docs.search(query, k)

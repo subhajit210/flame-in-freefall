@@ -1,10 +1,10 @@
 """Transparent relevance ranking of investigations for a target crew habitat.
 
-score = w_pillar * pillar_fit      (does it study what you care about: prevention / detection / suppression?)
-      + w_atm    * atmosphere_fit  (were tests run near the habitat's O2 % and pressure?)
-      + w_fuel   * fuel_fit        (how representative is the fuel of real cabin fire hazards?)
-      + w_grav   * gravity_fit     (how well does it inform the habitat's gravity level?)
-Every term is in [0, 1], so the total is in [0, 1] when the weights sum to 1.
+score = (w_pillar * pillar_fit      (does it study what you care about: prevention / detection / suppression?)
+       + w_atm    * atmosphere_fit  (were tests run near the habitat's O2 % and pressure?)
+       + w_fuel   * fuel_fit)       (how representative is the fuel of real cabin fire hazards?)
+        / (w_pillar + w_atm + w_fuel)
+Every term is in [0, 1] and the weights are normalised, so the score is in [0, 1].
 """
 import math
 
@@ -17,7 +17,7 @@ FUEL_RELEVANCE = {"solid": 1.0, "smoke": 0.9, "liquid": 0.6, "gas": 0.5, "dust":
 O2_SCALE_PCT = 10.0      # 10 percentage points outside the range -> score ~0.37
 PRESSURE_SCALE_PSI = 4.0
 
-DEFAULT_WEIGHTS = {"pillar": 0.4, "atmosphere": 0.3, "fuel": 0.2, "gravity": 0.1}
+DEFAULT_WEIGHTS = {"pillar": 0.45, "atmosphere": 0.35, "fuel": 0.2}
 
 
 def _gap(value: float, lo: float, hi: float) -> float:
@@ -26,6 +26,11 @@ def _gap(value: float, lo: float, hi: float) -> float:
 
 
 def atmosphere_fit(record: dict, habitat: dict) -> float:
+    """1.0 if the habitat's O2 and pressure are inside the tested ranges, decaying with distance outside them.
+
+    Each distance is divided by its scale so 10 points of O2 count the same as 4 psi, then combined as a
+    Euclidean distance d and mapped to exp(-d).
+    """
     c = record["conditions"]
     d_o2 = _gap(habitat["o2_pct"], *c["o2_pct"]) / O2_SCALE_PCT
     d_p = _gap(habitat["pressure_psi"], *c["pressure_psi"]) / PRESSURE_SCALE_PSI
@@ -39,14 +44,6 @@ def pillar_fit(record: dict, priorities: dict) -> float:
     return s / (3.0 * total)
 
 
-def gravity_fit(record: dict, habitat: dict) -> float:
-    # All PSI combustion data is microgravity, so it fully informs 0 g habitats.
-    # For partial / normal gravity, investigations that mimic or bound buoyancy count more.
-    if habitat["gravity_g"] == 0:
-        return 1.0
-    return record.get("partial_gravity", 0) / 3.0
-
-
 def explain(record: dict, habitat: dict) -> str:
     """One-line, human-readable reason for the atmosphere score."""
     c = record["conditions"]
@@ -58,7 +55,7 @@ def explain(record: dict, habitat: dict) -> str:
     else:
         notes.append(f"O2 tested {o2_lo}-{o2_hi}% vs target {habitat['o2_pct']:g}% (extrapolation)")
     if p_lo <= habitat["pressure_psi"] <= p_hi:
-        notes.append(f"pressure covered")
+        notes.append("pressure covered")
     else:
         notes.append(f"pressure tested {p_lo}-{p_hi} psi vs {habitat['pressure_psi']:g} psi")
     return "; ".join(notes)
@@ -66,14 +63,13 @@ def explain(record: dict, habitat: dict) -> str:
 
 def rank(records: list[dict], habitat: dict, priorities: dict, weights: dict | None = None) -> pd.DataFrame:
     w = weights or DEFAULT_WEIGHTS
-    w_sum = sum(w.values()) or 1.0
+    w_sum = sum(w.values()) or 1.0  # normalise, so the sidebar sliders need not add up to 1
     rows = []
     for r in records:
         parts = {
             "pillar": pillar_fit(r, priorities),
             "atmosphere": atmosphere_fit(r, habitat),
             "fuel": FUEL_RELEVANCE.get(r["fuel_phase"], 0.5),
-            "gravity": gravity_fit(r, habitat),
         }
         score = sum(w[k] * parts[k] for k in parts) / w_sum
         rows.append({"id": r["id"], "name": r["name"], "fuel_phase": r["fuel_phase"],
